@@ -14550,3 +14550,274 @@ SpotGroup {
         },
     ],
 }
+SpotGroup {
+    dx: "AI0Y",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "EA2RCF-4-#",
+            frequency: "18073.00",
+            dx: "AI0Y",
+            mode: "CW",
+            signal: "3 dB",
+            speed: "30 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "DF1CN",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "PI4CC-#",
+            frequency: "7036.70",
+            dx: "DF1CN",
+            mode: "CW",
+            signal: "24 dB",
+            speed: "14 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "DL8TG-#",
+            frequency: "7036.70",
+            dx: "DF1CN",
+            mode: "CW",
+            signal: "19 dB",
+            speed: "14 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "IK6JFF",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "ES5PC-#",
+            frequency: "10110.50",
+            dx: "IK6JFF",
+            mode: "CW",
+            signal: "4 dB",
+            speed: "22 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "IS0KNZ",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "EY8ZE-#",
+            frequency: "21035.00",
+            dx: "IS0KNZ",
+            mode: "CW",
+            signal: "6 dB",
+            speed: "26 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "M0KNG",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "SE5E-#",
+            frequency: "14042.00",
+            dx: "M0KNG",
+            mode: "CW",
+            signal: "16 dB",
+            speed: "19 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "N4EF",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "N5RZ-#",
+            frequency: "18071.20",
+            dx: "N4EF",
+            mode: "CW",
+            signal: "3 dB",
+            speed: "24 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "OE3GHB",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "EA2RCF-4-#",
+            frequency: "14016.30",
+            dx: "OE3GHB",
+            mode: "CW",
+            signal: "2 dB",
+            speed: "17 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "OK2BHS",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "F6KGL-#",
+            frequency: "7010.00",
+            dx: "OK2BHS",
+            mode: "CW",
+            signal: "10 dB",
+            speed: "25 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "HB9YC-SDR-#",
+            frequency: "7010.00",
+            dx: "OK2BHS",
+            mode: "CW",
+            signal: "13 dB",
+            speed: "25 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "WB2KAO",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "W1NT-6-#",
+            frequency: "7028.00",
+            dx: "WB2KAO",
+            mode: "CW",
+            signal: "34 dB",
+            speed: "29 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "WE9V-#",
+            frequency: "7028.00",
+            dx: "WB2KAO",
+            mode: "CW",
+            signal: "10 dB",
+            speed: "30 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "VE3EID-#",
+            frequency: "7028.00",
+            dx: "WB2KAO",
+            mode: "CW",
+            signal: "22 dB",
+            speed: "29 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "W2NNN-#",
+            frequency: "7028.00",
+            dx: "WB2KAO",
+            mode: "CW",
+            signal: "11 dB",
+            speed: "30 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "WD2E",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "AC0C-1-#",
+            frequency: "14054.00",
+            dx: "WD2E",
+            mode: "CW",
+            signal: "8 dB",
+            speed: "25 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "WZ2J",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "WE9V-#",
+            frequency: "14041.00",
+            dx: "WZ2J",
+            mode: "CW",
+            signal: "15 dB",
+            speed: "26 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}
+SpotGroup {
+    dx: "YU1YV",
+    first_received_at_ms: 1779726167244,
+    last_received_at_ms: 1779726167244,
+    spots: [
+        Spot {
+            received_at_ms: 1779726167244,
+            spotter: "TF3Y-#",
+            frequency: "21028.00",
+            dx: "YU1YV",
+            mode: "CW",
+            signal: "6 dB",
+            speed: "28 WPM",
+            comment: "CQ",
+            reported_time: "1513Z",
+        },
+    ],
+}

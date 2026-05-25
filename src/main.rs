@@ -1,3 +1,4 @@
+use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::env;
 use std::io;
@@ -10,20 +11,45 @@ use tokio::time::{self, Duration};
 const DEFAULT_HOST: &str = "telnet.reversebeacon.net";
 const DEFAULT_PORT: u16 = 7000;
 const DEFAULT_LOG_PATH: &str = "spots.log";
+const DEFAULT_CONFIG_PATH: &str = "config.toml";
+const DEFAULT_GROUP_TIMEOUT_MS: u128 = 60_000;
 
 #[derive(Debug)]
 struct Config {
-    callsign: String,
+    login_callsign: String,
     host: String,
     port: u16,
     log_path: String,
     input_path: Option<String>,
-    filter: Option<Filter>,
+    group_timeout_ms: u128,
+    callsigns: Vec<String>,
+    frequency_ranges: Vec<FrequencyRange>,
 }
 
-#[derive(Debug, Clone, Copy)]
-enum Filter {
-    Cw20m,
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+struct FrequencyRange {
+    min_khz: f64,
+    max_khz: f64,
+    #[serde(default)]
+    modes: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ConfigFile {
+    login_callsign: Option<String>,
+    host: Option<String>,
+    port: Option<u16>,
+    log_path: Option<String>,
+    input_path: Option<String>,
+    group_timeout_secs: Option<u64>,
+    callsigns: Option<Vec<String>>,
+    frequency_ranges: Option<Vec<FrequencyRange>>,
+}
+
+#[derive(Debug)]
+struct CliArgs {
+    config_path: String,
+    input_path: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -49,12 +75,20 @@ struct SpotGroup {
 
 #[tokio::main]
 async fn main() -> io::Result<()> {
-    let config = match Config::from_args(env::args().skip(1)) {
-        Ok(config) => config,
+    let cli_args = match CliArgs::from_args(env::args().skip(1)) {
+        Ok(cli_args) => cli_args,
         Err(message) => {
             eprintln!("{message}");
             eprintln!();
             eprintln!("{}", usage());
+            std::process::exit(2);
+        }
+    };
+
+    let config = match Config::load(&cli_args).await {
+        Ok(config) => config,
+        Err(message) => {
+            eprintln!("{message}");
             std::process::exit(2);
         }
     };
@@ -64,50 +98,105 @@ async fn main() -> io::Result<()> {
     if let Some(input_path) = &config.input_path {
         let file = File::open(input_path).await?;
         let reader = BufReader::new(file);
-        process_lines(reader, &config.callsign, config.filter, &mut log).await
+        process_lines(reader, &config, &mut log).await
     } else {
         run_telnet(&config, &mut log).await
     }
 }
 
-impl Config {
+impl CliArgs {
     fn from_args(args: impl IntoIterator<Item = String>) -> Result<Self, String> {
-        let mut callsign = None;
-        let mut host = DEFAULT_HOST.to_string();
-        let mut port = DEFAULT_PORT;
-        let mut log_path = DEFAULT_LOG_PATH.to_string();
+        let mut config_path = DEFAULT_CONFIG_PATH.to_string();
         let mut input_path = None;
-        let mut filter = None;
 
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             match arg.as_str() {
-                "--call" | "-c" => callsign = Some(next_value(&mut args, &arg)?),
-                "--host" => host = next_value(&mut args, &arg)?,
-                "--port" | "-p" => {
-                    let value = next_value(&mut args, &arg)?;
-                    port = value
-                        .parse()
-                        .map_err(|_| format!("invalid port: {value}"))?;
-                }
-                "--log" | "-l" => log_path = next_value(&mut args, &arg)?,
+                "--config" => config_path = next_value(&mut args, &arg)?,
                 "--input" | "-i" => input_path = Some(next_value(&mut args, &arg)?),
-                "--20m-cw" => filter = Some(Filter::Cw20m),
                 "--help" | "-h" => return Err(usage().to_string()),
                 other => return Err(format!("unknown argument: {other}")),
             }
         }
 
-        let callsign = callsign.ok_or_else(|| "missing required --call CALLSIGN".to_string())?;
+        Ok(Self {
+            config_path,
+            input_path,
+        })
+    }
+}
+
+impl Config {
+    async fn load(cli_args: &CliArgs) -> Result<Self, String> {
+        let config_file = match tokio::fs::read_to_string(&cli_args.config_path).await {
+            Ok(contents) => toml::from_str::<ConfigFile>(&contents)
+                .map_err(|err| format!("failed to parse {}: {err}", cli_args.config_path))?,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => ConfigFile::default(),
+            Err(err) => return Err(format!("failed to read {}: {err}", cli_args.config_path)),
+        };
+
+        let callsigns = config_file
+            .callsigns
+            .unwrap_or_default()
+            .into_iter()
+            .map(|callsign| normalize_callsign(&callsign))
+            .filter(|callsign| !callsign.is_empty())
+            .collect();
+
+        let frequency_ranges = config_file
+            .frequency_ranges
+            .unwrap_or_default()
+            .into_iter()
+            .map(FrequencyRange::normalized)
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(Self {
-            callsign: normalize_callsign(&callsign),
-            host,
-            port,
-            log_path,
-            input_path,
-            filter,
+            login_callsign: config_file
+                .login_callsign
+                .map(|callsign| normalize_callsign(&callsign))
+                .unwrap_or_else(|| "N0CALL".to_string()),
+            host: config_file.host.unwrap_or_else(|| DEFAULT_HOST.to_string()),
+            port: config_file.port.unwrap_or(DEFAULT_PORT),
+            log_path: config_file
+                .log_path
+                .unwrap_or_else(|| DEFAULT_LOG_PATH.to_string()),
+            input_path: cli_args.input_path.clone().or(config_file.input_path),
+            group_timeout_ms: config_file
+                .group_timeout_secs
+                .map(|seconds| u128::from(seconds) * 1000)
+                .unwrap_or(DEFAULT_GROUP_TIMEOUT_MS),
+            callsigns,
+            frequency_ranges,
         })
+    }
+}
+
+impl FrequencyRange {
+    fn normalized(mut self) -> Result<Self, String> {
+        if self.min_khz > self.max_khz {
+            return Err(format!(
+                "frequency range min_khz {} is greater than max_khz {}",
+                self.min_khz, self.max_khz
+            ));
+        }
+
+        self.modes = self
+            .modes
+            .into_iter()
+            .map(|mode| mode.trim().to_ascii_uppercase())
+            .filter(|mode| !mode.is_empty())
+            .collect();
+
+        Ok(self)
+    }
+
+    fn matches(&self, spot: &Spot) -> bool {
+        let Ok(frequency) = spot.frequency.parse::<f64>() else {
+            return false;
+        };
+
+        (self.min_khz..=self.max_khz).contains(&frequency)
+            && (self.modes.is_empty() || self.modes.iter().any(|mode| mode == &spot.mode))
     }
 }
 
@@ -117,12 +206,12 @@ fn next_value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Str
 }
 
 fn usage() -> &'static str {
-    "Usage: spotbot --call CALLSIGN [--host HOST] [--port PORT] [--log PATH] [--input PATH] [--20m-cw]\n\
+    "Usage: spotbot [--config PATH] [--input PATH]\n\
      \n\
      Examples:\n\
-       spotbot --call OH1DQQ\n\
-       spotbot --call OH1DQQ --input sample.telnet.log --log spots.log\n\
-       spotbot --call OH1DQQ --20m-cw"
+       spotbot\n\
+       spotbot --config config.toml\n\
+       spotbot --input sample.telnet.log"
 }
 
 async fn open_log(path: &str) -> io::Result<File> {
@@ -138,31 +227,29 @@ async fn run_telnet(config: &Config, log: &mut (impl AsyncWrite + Unpin)) -> io:
     eprintln!("connecting to {address}...");
 
     let mut stream = TcpStream::connect(&address).await?;
-    stream.write_all(config.callsign.as_bytes()).await?;
+    stream.write_all(config.login_callsign.as_bytes()).await?;
     stream.write_all(b"\n").await?;
     stream.flush().await?;
 
     let reader = BufReader::new(stream);
-    process_live_lines(reader, &config.callsign, config.filter, log).await
+    process_live_lines(reader, config, log).await
 }
 
 async fn process_lines(
     reader: impl AsyncBufRead + Unpin,
-    _callsign: &str,
-    filter: Option<Filter>,
+    config: &Config,
     log: &mut (impl AsyncWrite + Unpin),
 ) -> io::Result<()> {
-    process_lines_with_clock(reader, _callsign, filter, log, current_time_ms).await
+    process_lines_with_clock(reader, config, log, current_time_ms).await
 }
 
 async fn process_lines_with_clock(
     reader: impl AsyncBufRead + Unpin,
-    _callsign: &str,
-    filter: Option<Filter>,
+    config: &Config,
     log: &mut (impl AsyncWrite + Unpin),
     mut clock: impl FnMut() -> u128,
 ) -> io::Result<()> {
-    let mut groups = SpotGrouper::new();
+    let mut groups = SpotGrouper::new(config.group_timeout_ms);
     let mut lines = reader.lines();
 
     while let Some(line) = lines.next_line().await? {
@@ -171,7 +258,7 @@ async fn process_lines_with_clock(
             emit_group(&group, log).await?;
         }
 
-        if let Some(spot) = spot_from_line(&line, filter, now) {
+        if let Some(spot) = spot_from_line(&line, config, now) {
             for group in groups.add(spot) {
                 emit_group(&group, log).await?;
             }
@@ -187,11 +274,10 @@ async fn process_lines_with_clock(
 
 async fn process_live_lines(
     reader: impl AsyncBufRead + Unpin,
-    _callsign: &str,
-    filter: Option<Filter>,
+    config: &Config,
     log: &mut (impl AsyncWrite + Unpin),
 ) -> io::Result<()> {
-    let mut groups = SpotGrouper::new();
+    let mut groups = SpotGrouper::new(config.group_timeout_ms);
     let mut lines = reader.lines();
     let mut flush_timer = time::interval(Duration::from_secs(1));
 
@@ -207,7 +293,7 @@ async fn process_live_lines(
                     emit_group(&group, log).await?;
                 }
 
-                if let Some(spot) = spot_from_line(&line, filter, now) {
+                if let Some(spot) = spot_from_line(&line, config, now) {
                     for group in groups.add(spot) {
                         emit_group(&group, log).await?;
                     }
@@ -228,13 +314,13 @@ async fn process_live_lines(
     Ok(())
 }
 
-fn spot_from_line(line: &str, filter: Option<Filter>, received_at_ms: u128) -> Option<Spot> {
+fn spot_from_line(line: &str, config: &Config, received_at_ms: u128) -> Option<Spot> {
     if !line.starts_with("DX de ") {
         return None;
     }
 
     let spot = parse_spot(line, received_at_ms)?;
-    matches_filter(&spot, filter).then_some(spot)
+    config.matches_spot(&spot).then_some(spot)
 }
 
 async fn emit_group(group: &SpotGroup, log: &mut (impl AsyncWrite + Unpin)) -> io::Result<()> {
@@ -243,21 +329,16 @@ async fn emit_group(group: &SpotGroup, log: &mut (impl AsyncWrite + Unpin)) -> i
     log.flush().await
 }
 
-fn matches_filter(spot: &Spot, filter: Option<Filter>) -> bool {
-    match filter {
-        Some(Filter::Cw20m) => spot.is_20m_cw(),
-        None => true,
-    }
-}
-
 struct SpotGrouper {
     groups: BTreeMap<String, SpotGroup>,
+    timeout_ms: u128,
 }
 
 impl SpotGrouper {
-    fn new() -> Self {
+    fn new(timeout_ms: u128) -> Self {
         Self {
             groups: BTreeMap::new(),
+            timeout_ms,
         }
     }
 
@@ -281,7 +362,7 @@ impl SpotGrouper {
             .iter()
             .filter_map(|(dx, group)| {
                 let elapsed_ms = received_at_ms.saturating_sub(group.first_received_at_ms);
-                (elapsed_ms > 60_000).then(|| dx.clone())
+                (elapsed_ms > self.timeout_ms).then(|| dx.clone())
             })
             .collect::<Vec<_>>();
 
@@ -314,7 +395,7 @@ fn parse_spot(line: &str, received_at_ms: u128) -> Option<Spot> {
     let spotter = fields.next()?.trim_end_matches(':').to_string();
     let frequency = fields.next()?.to_string();
     let dx = fields.next()?.to_string();
-    let mode = fields.next()?.to_string();
+    let mode = fields.next()?.to_ascii_uppercase();
     let signal = format!("{} {}", fields.next()?, fields.next()?);
     let speed = format!("{} {}", fields.next()?, fields.next()?);
     let reported_time = fields.next_back()?.to_string();
@@ -333,13 +414,18 @@ fn parse_spot(line: &str, received_at_ms: u128) -> Option<Spot> {
     })
 }
 
-impl Spot {
-    fn is_20m_cw(&self) -> bool {
-        self.mode == "CW"
-            && self
-                .frequency
-                .parse::<f64>()
-                .is_ok_and(|frequency| (14000.0..=14150.0).contains(&frequency))
+impl Config {
+    fn matches_spot(&self, spot: &Spot) -> bool {
+        let callsign_matches =
+            self.callsigns.is_empty() || self.callsigns.iter().any(|callsign| callsign == &spot.dx);
+
+        let frequency_matches = self.frequency_ranges.is_empty()
+            || self
+                .frequency_ranges
+                .iter()
+                .any(|range| range.matches(spot));
+
+        callsign_matches && frequency_matches
     }
 }
 
@@ -398,8 +484,7 @@ mod tests {
 
         process_lines_with_timestamps(
             BufReader::new(input.as_bytes()),
-            "OH1DQQ",
-            None,
+            test_config(),
             &mut output,
             &[0, 1],
         )
@@ -422,8 +507,7 @@ mod tests {
 
         process_lines_with_timestamps(
             BufReader::new(input.as_bytes()),
-            "OH1DQQ",
-            Some(Filter::Cw20m),
+            test_config().with_frequency_range(14000.0, 14150.0, &["CW"]),
             &mut output,
             &[0, 1, 2, 3, 4],
         )
@@ -439,6 +523,74 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn filters_to_configured_callsigns() {
+        let input = "DX de A-#:   14042.00  KEEP1          CW    16 dB  19 WPM  CQ      1513Z\n\
+                     DX de B-#:   14042.10  DROP           CW    12 dB  20 WPM  CQ      1513Z\n\
+                     DX de C-#:   14043.00  KEEP2          CW    10 dB  21 WPM  CQ      1513Z\n";
+        let mut output = Vec::new();
+
+        process_lines_with_timestamps(
+            BufReader::new(input.as_bytes()),
+            test_config().with_callsigns(&["keep1", "KEEP2"]),
+            &mut output,
+            &[0, 1, 2],
+        )
+        .await
+        .unwrap();
+
+        let output = String::from_utf8(output).unwrap();
+        assert!(output.contains("KEEP1"));
+        assert!(output.contains("KEEP2"));
+        assert!(!output.contains("DROP"));
+    }
+
+    #[tokio::test]
+    async fn combines_callsign_and_frequency_filters() {
+        let input = "DX de A-#:   14042.00  KEEP           CW    16 dB  19 WPM  CQ      1513Z\n\
+                     DX de B-#:   21042.10  KEEP           CW    12 dB  20 WPM  CQ      1513Z\n\
+                     DX de C-#:   14043.00  OTHER          CW    10 dB  21 WPM  CQ      1513Z\n";
+        let mut output = Vec::new();
+
+        process_lines_with_timestamps(
+            BufReader::new(input.as_bytes()),
+            test_config()
+                .with_callsigns(&["KEEP"])
+                .with_frequency_range(14000.0, 14150.0, &["CW"]),
+            &mut output,
+            &[0, 1, 2],
+        )
+        .await
+        .unwrap();
+
+        let output = String::from_utf8(output).unwrap();
+        assert!(output.contains("KEEP"));
+        assert!(!output.contains("21042.10"));
+        assert!(!output.contains("OTHER"));
+    }
+
+    #[test]
+    fn parses_toml_config() {
+        let parsed = toml::from_str::<ConfigFile>(
+            r#"
+login_callsign = "oh1dqq"
+log_path = "rbn.log"
+callsigns = ["oh1dqq", "k1abc"]
+
+[[frequency_ranges]]
+min_khz = 14000.0
+max_khz = 14150.0
+modes = ["cw"]
+"#,
+        )
+        .unwrap();
+
+        assert_eq!(parsed.login_callsign.as_deref(), Some("oh1dqq"));
+        assert_eq!(parsed.log_path.as_deref(), Some("rbn.log"));
+        assert_eq!(parsed.callsigns.unwrap().len(), 2);
+        assert_eq!(parsed.frequency_ranges.unwrap()[0].modes, vec!["cw"]);
+    }
+
+    #[tokio::test]
     async fn groups_same_dx_within_one_minute() {
         let input = "DX de A-#:   14042.00  SAME           CW    16 dB  19 WPM  CQ      1513Z\n\
                      DX de B-#:   14042.10  SAME           CW    12 dB  20 WPM  CQ      1514Z\n\
@@ -447,8 +599,7 @@ mod tests {
 
         process_lines_with_timestamps(
             BufReader::new(input.as_bytes()),
-            "OH1DQQ",
-            Some(Filter::Cw20m),
+            test_config().with_frequency_range(14000.0, 14150.0, &["CW"]),
             &mut output,
             &[0, 60_000, 120_000],
         )
@@ -473,8 +624,7 @@ mod tests {
 
         process_lines_with_timestamps(
             BufReader::new(input.as_bytes()),
-            "OH1DQQ",
-            Some(Filter::Cw20m),
+            test_config().with_frequency_range(14000.0, 14150.0, &["CW"]),
             &mut output,
             &[0, 60_001],
         )
@@ -492,7 +642,7 @@ mod tests {
             0,
         )
         .unwrap();
-        let mut groups = SpotGrouper::new();
+        let mut groups = SpotGrouper::new(DEFAULT_GROUP_TIMEOUT_MS);
 
         assert!(groups.add(spot).is_empty());
         assert!(groups.expire_before(60_000).is_empty());
@@ -504,15 +654,51 @@ mod tests {
 
     async fn process_lines_with_timestamps(
         reader: impl AsyncBufRead + Unpin,
-        callsign: &str,
-        filter: Option<Filter>,
+        config: Config,
         log: &mut (impl AsyncWrite + Unpin),
         timestamps: &[u128],
     ) -> io::Result<()> {
         let mut timestamps = timestamps.iter().copied();
-        process_lines_with_clock(reader, callsign, filter, log, || {
+        process_lines_with_clock(reader, &config, log, || {
             timestamps.next().unwrap_or_default()
         })
         .await
+    }
+
+    fn test_config() -> Config {
+        Config {
+            login_callsign: "N0CALL".to_string(),
+            host: DEFAULT_HOST.to_string(),
+            port: DEFAULT_PORT,
+            log_path: DEFAULT_LOG_PATH.to_string(),
+            input_path: None,
+            group_timeout_ms: DEFAULT_GROUP_TIMEOUT_MS,
+            callsigns: Vec::new(),
+            frequency_ranges: Vec::new(),
+        }
+    }
+
+    trait TestConfigExt {
+        fn with_callsigns(self, callsigns: &[&str]) -> Self;
+        fn with_frequency_range(self, min_khz: f64, max_khz: f64, modes: &[&str]) -> Self;
+    }
+
+    impl TestConfigExt for Config {
+        fn with_callsigns(mut self, callsigns: &[&str]) -> Self {
+            self.callsigns = callsigns
+                .iter()
+                .map(|callsign| normalize_callsign(callsign))
+                .collect();
+            self
+        }
+
+        fn with_frequency_range(mut self, min_khz: f64, max_khz: f64, modes: &[&str]) -> Self {
+            self.frequency_ranges.push(FrequencyRange {
+                min_khz,
+                max_khz,
+                modes: modes.iter().map(|mode| mode.to_ascii_uppercase()).collect(),
+            });
+            self
+        }
     }
 }

@@ -1,0 +1,23 @@
+# Spotbot reads this file by default.
+# Missing or empty filters mean "match everything".
+
+# Used to log in to the Reverse Beacon Network telnet server.
+login_callsign = "N0CALL"
+
+host = "telnet.reversebeacon.net"
+port = 7000
+log_path = "spots.log"
+group_timeout_secs = 60
+
+# Optional: read spots from a local sample file instead of telnet.
+# input_path = "sample.telnet.log"
+
+# Optional: only keep these spotted DX callsigns.
+# callsigns = ["OH1DQQ", "K1ABC", "M0KNG"]
+
+# Optional: only keep spots in one or more frequency ranges.
+# Omit modes, or use an empty list, to allow all modes in the range.
+# [[frequency_ranges]]
+# min_khz = 14000.0
+# max_khz = 14150.0
+# modes = ["CW"]
