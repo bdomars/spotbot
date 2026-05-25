@@ -2,12 +2,12 @@
 # Missing or empty filters mean "match everything".
 
 # Used to log in to the Reverse Beacon Network telnet server.
-login_callsign = "N0CALL"
+login_callsign = "oh1dqq"
 
 host = "telnet.reversebeacon.net"
 port = 7000
 log_path = "spots.log"
-group_timeout_secs = 60
+group_timeout_secs = 30
 
 # Optional: read spots from a local sample file instead of telnet.
 # input_path = "sample.telnet.log"
