@@ -29,6 +29,7 @@ pub(crate) struct TerminalFeed {
     scroll_from_bottom: u16,
     follow_bottom: bool,
     show_details: bool,
+    show_completed: bool,
     restored: bool,
 }
 
@@ -48,6 +49,7 @@ impl TerminalFeed {
             scroll_from_bottom: 0,
             follow_bottom: true,
             show_details: true,
+            show_completed: true,
             restored: false,
         })
     }
@@ -101,8 +103,11 @@ impl TerminalFeed {
 
             match key.code {
                 KeyCode::Char('q') | KeyCode::Esc => return Ok(true),
-                KeyCode::Char('d') | KeyCode::Char('D') => {
+                KeyCode::Char('d') => {
                     self.show_details = !self.show_details;
+                }
+                KeyCode::Char('D') => {
+                    self.show_completed = !self.show_completed;
                 }
                 KeyCode::End => {
                     self.follow_bottom = true;
@@ -140,9 +145,18 @@ impl TerminalFeed {
         } else {
             "summary"
         };
+        let completed_mode = if self.show_completed {
+            "completed"
+        } else {
+            "active only"
+        };
         let mut feed_lines = Vec::new();
 
-        for feed_group in &self.groups {
+        for feed_group in self
+            .groups
+            .iter()
+            .filter(|feed_group| self.show_completed || !feed_group.expired)
+        {
             feed_lines.extend(feed_group.render_lines(now_ms, self.timeout_ms, self.show_details));
             feed_lines.push(Line::raw(""));
         }
@@ -169,7 +183,7 @@ impl TerminalFeed {
             let header = Line::from(vec![
                 Span::styled("Spotbot", Style::default().add_modifier(Modifier::BOLD)),
                 Span::raw(format!(
-                    " live feed | {active_count} active | {total_count} total | {timeout_secs}s groups | {detail_mode} | {mode} | q quit"
+                    " live feed | {active_count} active | {total_count} total | {timeout_secs}s groups | {detail_mode} | {completed_mode} | {mode} | q quit"
                 )),
             ]);
             frame.render_widget(Paragraph::new(header), layout[0]);
