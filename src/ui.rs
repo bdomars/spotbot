@@ -1,4 +1,5 @@
 use crate::grouping::{GroupEvent, SpotGroup};
+use crate::output::{format_spot_row, frequency_summary};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
     execute,
@@ -229,45 +230,9 @@ impl FeedGroup {
         ])];
 
         for spot in &self.group.spots {
-            lines.push(Line::raw(format!(
-                "  {} {:<10} {:>9} {:<4} {:>6} {:>7} {}",
-                spot.reported_time,
-                spot.spotter,
-                spot.frequency,
-                spot.mode,
-                spot.signal,
-                spot.speed,
-                spot.comment
-            )));
+            lines.push(Line::raw(format_spot_row(spot)));
         }
 
         lines
-    }
-}
-
-fn frequency_summary(group: &SpotGroup) -> String {
-    let frequencies = group
-        .spots
-        .iter()
-        .filter_map(|spot| spot.frequency.parse::<f64>().ok())
-        .collect::<Vec<_>>();
-
-    if frequencies.is_empty() {
-        return "unknown kHz".to_string();
-    }
-
-    let min = frequencies
-        .iter()
-        .copied()
-        .fold(f64::INFINITY, |left, right| left.min(right));
-    let max = frequencies
-        .iter()
-        .copied()
-        .fold(f64::NEG_INFINITY, |left, right| left.max(right));
-
-    if (max - min).abs() < f64::EPSILON {
-        format!("{min:.2} kHz")
-    } else {
-        format!("{min:.2}-{max:.2} kHz")
     }
 }

@@ -1,6 +1,7 @@
 mod app;
 mod config;
 mod grouping;
+mod output;
 mod spot;
 mod telnet;
 mod time;

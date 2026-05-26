@@ -1,5 +1,6 @@
 use crate::config::Config;
 use crate::grouping::{GroupEvent, SpotGroup, SpotGrouper};
+use crate::output::format_completed_groups;
 use crate::spot::parse_spot;
 use crate::time::current_time_ms;
 use crate::ui::TerminalFeed;
@@ -22,26 +23,29 @@ pub(crate) async fn process_lines_with_clock(
     mut clock: impl FnMut() -> u128,
 ) -> io::Result<()> {
     let mut groups = SpotGrouper::new(config.group_timeout_ms);
+    let mut completed_groups = Vec::new();
     let mut lines = reader.lines();
 
     while let Some(line) = lines.next_line().await? {
         let now = clock();
         for group in groups.expire_before(now) {
-            emit_group(&group, log).await?;
+            completed_groups.push(group);
         }
 
         if let Some(spot) = parse_spot(&line, now).filter(|spot| config.matches_spot(spot)) {
             for event in groups.add(spot) {
                 if let GroupEvent::Expired(group) = event {
-                    emit_group(&group, log).await?;
+                    completed_groups.push(group);
                 }
             }
         }
     }
 
     for group in groups.finish() {
-        emit_group(&group, log).await?;
+        completed_groups.push(group);
     }
+
+    emit_completed_groups(&completed_groups, log).await?;
 
     Ok(())
 }
@@ -110,9 +114,14 @@ pub(crate) async fn process_live_lines(
     result
 }
 
-async fn emit_group(group: &SpotGroup, log: &mut (impl AsyncWrite + Unpin)) -> io::Result<()> {
-    println!("{group:#?}");
-    write_group_to_log(group, log).await
+async fn emit_completed_groups(
+    groups: &[SpotGroup],
+    log: &mut (impl AsyncWrite + Unpin),
+) -> io::Result<()> {
+    let output = format_completed_groups(groups);
+    print!("{output}");
+    log.write_all(output.as_bytes()).await?;
+    log.flush().await
 }
 
 async fn write_group_to_log(
@@ -241,13 +250,9 @@ mod tests {
         .unwrap();
 
         let output = String::from_utf8(output).unwrap();
-        assert!(output.contains("dx: \"SAME\""));
-        assert!(output.contains("first_received_at_ms: 0"));
-        assert!(output.contains("last_received_at_ms: 60000"));
-        assert!(output.contains("reported_time: \"1513Z\""));
-        assert!(output.contains("reported_time: \"1514Z\""));
-        assert!(output.contains("spotter: \"A-#\""));
-        assert!(output.contains("spotter: \"B-#\""));
+        assert!(output.contains("SAME  2 spots  14042.00-14042.10 kHz  complete"));
+        assert!(output.contains("1513Z A-#"));
+        assert!(output.contains("1514Z B-#"));
     }
 
     #[tokio::test]
@@ -266,7 +271,7 @@ mod tests {
         .unwrap();
 
         let output = String::from_utf8(output).unwrap();
-        assert_eq!(output.matches("SpotGroup").count(), 2);
+        assert_eq!(output.matches("SAME  1 spots").count(), 2);
     }
 
     async fn process_lines_with_timestamps(
