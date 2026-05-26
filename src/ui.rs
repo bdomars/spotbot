@@ -28,6 +28,7 @@ pub(crate) struct TerminalFeed {
     terminal: Terminal<CrosstermBackend<Stdout>>,
     scroll_from_bottom: u16,
     follow_bottom: bool,
+    show_details: bool,
     restored: bool,
 }
 
@@ -46,6 +47,7 @@ impl TerminalFeed {
             terminal,
             scroll_from_bottom: 0,
             follow_bottom: true,
+            show_details: true,
             restored: false,
         })
     }
@@ -99,6 +101,9 @@ impl TerminalFeed {
 
             match key.code {
                 KeyCode::Char('q') | KeyCode::Esc => return Ok(true),
+                KeyCode::Char('d') | KeyCode::Char('D') => {
+                    self.show_details = !self.show_details;
+                }
                 KeyCode::End => {
                     self.follow_bottom = true;
                     self.scroll_from_bottom = 0;
@@ -130,10 +135,15 @@ impl TerminalFeed {
         let active_count = self.groups.iter().filter(|group| !group.expired).count();
         let total_count = self.groups.len();
         let timeout_secs = self.timeout_ms / 1000;
+        let detail_mode = if self.show_details {
+            "details"
+        } else {
+            "summary"
+        };
         let mut feed_lines = Vec::new();
 
         for feed_group in &self.groups {
-            feed_lines.extend(feed_group.render_lines(now_ms, self.timeout_ms));
+            feed_lines.extend(feed_group.render_lines(now_ms, self.timeout_ms, self.show_details));
             feed_lines.push(Line::raw(""));
         }
 
@@ -159,7 +169,7 @@ impl TerminalFeed {
             let header = Line::from(vec![
                 Span::styled("Spotbot", Style::default().add_modifier(Modifier::BOLD)),
                 Span::raw(format!(
-                    " live feed | {active_count} active | {total_count} total | {timeout_secs}s groups | {mode} | q quit"
+                    " live feed | {active_count} active | {total_count} total | {timeout_secs}s groups | {detail_mode} | {mode} | q quit"
                 )),
             ]);
             frame.render_widget(Paragraph::new(header), layout[0]);
@@ -200,7 +210,12 @@ impl Drop for TerminalFeed {
 }
 
 impl FeedGroup {
-    fn render_lines(&self, now_ms: u128, timeout_ms: u128) -> Vec<Line<'static>> {
+    fn render_lines(
+        &self,
+        now_ms: u128,
+        timeout_ms: u128,
+        show_details: bool,
+    ) -> Vec<Line<'static>> {
         let status = if self.expired {
             "complete".to_string()
         } else {
@@ -229,8 +244,10 @@ impl FeedGroup {
             Span::styled(status, Style::default().fg(status_color)),
         ])];
 
-        for spot in &self.group.spots {
-            lines.push(Line::raw(format_spot_row(spot)));
+        if show_details {
+            for spot in &self.group.spots {
+                lines.push(Line::raw(format_spot_row(spot)));
+            }
         }
 
         lines
