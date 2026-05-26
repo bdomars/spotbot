@@ -2,7 +2,7 @@
 # Missing or empty filters mean "match everything".
 
 # Used to log in to the Reverse Beacon Network telnet server.
-login_callsign = "oh1dqq"
+login_callsign = "n0call"
 
 host = "telnet.reversebeacon.net"
 port = 7000
