@@ -4,7 +4,6 @@ use std::io;
 
 pub(crate) const DEFAULT_HOST: &str = "telnet.reversebeacon.net";
 pub(crate) const DEFAULT_PORT: u16 = 7000;
-pub(crate) const DEFAULT_LOG_PATH: &str = "spots.log";
 pub(crate) const DEFAULT_CONFIG_PATH: &str = "config.toml";
 pub(crate) const DEFAULT_GROUP_TIMEOUT_MS: u128 = 300_000;
 
@@ -13,7 +12,7 @@ pub(crate) struct Config {
     pub(crate) login_callsign: String,
     pub(crate) host: String,
     pub(crate) port: u16,
-    pub(crate) log_path: String,
+    pub(crate) output_path: Option<String>,
     pub(crate) input_path: Option<String>,
     pub(crate) group_timeout_ms: u128,
     pub(crate) callsigns: Vec<String>,
@@ -33,6 +32,7 @@ pub(crate) struct ConfigFile {
     pub(crate) login_callsign: Option<String>,
     pub(crate) host: Option<String>,
     pub(crate) port: Option<u16>,
+    pub(crate) output_path: Option<String>,
     pub(crate) log_path: Option<String>,
     pub(crate) input_path: Option<String>,
     pub(crate) group_timeout_secs: Option<u64>,
@@ -99,9 +99,7 @@ impl Config {
                 .unwrap_or_else(|| "N0CALL".to_string()),
             host: config_file.host.unwrap_or_else(|| DEFAULT_HOST.to_string()),
             port: config_file.port.unwrap_or(DEFAULT_PORT),
-            log_path: config_file
-                .log_path
-                .unwrap_or_else(|| DEFAULT_LOG_PATH.to_string()),
+            output_path: config_file.output_path.or(config_file.log_path),
             input_path: cli_args.input_path.clone().or(config_file.input_path),
             group_timeout_ms: config_file
                 .group_timeout_secs

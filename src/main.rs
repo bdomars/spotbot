@@ -13,7 +13,7 @@ use std::env;
 use std::io;
 use telnet::run_telnet;
 use tokio::fs::{File, OpenOptions};
-use tokio::io::BufReader;
+use tokio::io::{AsyncWrite, BufReader};
 
 #[tokio::main]
 async fn main() -> io::Result<()> {
@@ -35,21 +35,26 @@ async fn main() -> io::Result<()> {
         }
     };
 
-    let mut log = open_log(&config.log_path).await?;
+    let mut output = open_output(config.output_path.as_deref()).await?;
 
     if let Some(input_path) = &config.input_path {
         let file = File::open(input_path).await?;
         let reader = BufReader::new(file);
-        process_lines(reader, &config, &mut log).await
+        process_lines(reader, &config, &mut output).await
     } else {
-        run_telnet(&config, &mut log).await
+        run_telnet(&config, &mut output).await
     }
 }
 
-async fn open_log(path: &str) -> io::Result<File> {
-    OpenOptions::new()
+async fn open_output(path: Option<&str>) -> io::Result<Box<dyn AsyncWrite + Unpin>> {
+    let Some(path) = path else {
+        return Ok(Box::new(tokio::io::sink()));
+    };
+
+    let file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
-        .await
+        .await?;
+    Ok(Box::new(file))
 }

@@ -11,15 +11,15 @@ use tokio::time::{self, Duration};
 pub(crate) async fn process_lines(
     reader: impl AsyncBufRead + Unpin,
     config: &Config,
-    log: &mut (impl AsyncWrite + Unpin),
+    output: &mut (impl AsyncWrite + Unpin),
 ) -> io::Result<()> {
-    process_lines_with_clock(reader, config, log, current_time_ms).await
+    process_lines_with_clock(reader, config, output, current_time_ms).await
 }
 
 pub(crate) async fn process_lines_with_clock(
     reader: impl AsyncBufRead + Unpin,
     config: &Config,
-    log: &mut (impl AsyncWrite + Unpin),
+    output: &mut (impl AsyncWrite + Unpin),
     mut clock: impl FnMut() -> u128,
 ) -> io::Result<()> {
     let mut groups = SpotGrouper::new(config.group_timeout_ms);
@@ -45,7 +45,7 @@ pub(crate) async fn process_lines_with_clock(
         completed_groups.push(group);
     }
 
-    emit_completed_groups(&completed_groups, log).await?;
+    emit_completed_groups(&completed_groups, output).await?;
 
     Ok(())
 }
@@ -53,7 +53,7 @@ pub(crate) async fn process_lines_with_clock(
 pub(crate) async fn process_live_lines(
     reader: impl AsyncBufRead + Unpin,
     config: &Config,
-    log: &mut (impl AsyncWrite + Unpin),
+    output: &mut (impl AsyncWrite + Unpin),
 ) -> io::Result<()> {
     let mut groups = SpotGrouper::new(config.group_timeout_ms);
     let mut feed = TerminalFeed::new(config.group_timeout_ms)?;
@@ -72,13 +72,13 @@ pub(crate) async fn process_live_lines(
                     let now = current_time_ms();
                     for group in groups.expire_before(now) {
                         feed.apply(GroupEvent::Expired(group.clone()));
-                        write_group_to_log(&group, log).await?;
+                        write_group_to_output(&group, output).await?;
                     }
 
                     if let Some(spot) = parse_spot(&line, now).filter(|spot| config.matches_spot(spot)) {
                         for event in groups.add(spot) {
                             if let GroupEvent::Expired(group) = &event {
-                                write_group_to_log(group, log).await?;
+                                write_group_to_output(group, output).await?;
                             }
                             feed.apply(event);
                         }
@@ -93,7 +93,7 @@ pub(crate) async fn process_live_lines(
                     let now = current_time_ms();
                     for group in groups.expire_before(now) {
                         feed.apply(GroupEvent::Expired(group.clone()));
-                        write_group_to_log(&group, log).await?;
+                        write_group_to_output(&group, output).await?;
                     }
                     feed.render(now)?;
                 }
@@ -102,7 +102,7 @@ pub(crate) async fn process_live_lines(
 
         for group in groups.finish() {
             feed.apply(GroupEvent::Expired(group.clone()));
-            write_group_to_log(&group, log).await?;
+            write_group_to_output(&group, output).await?;
         }
         feed.render(current_time_ms())?;
 
@@ -116,20 +116,22 @@ pub(crate) async fn process_live_lines(
 
 async fn emit_completed_groups(
     groups: &[SpotGroup],
-    log: &mut (impl AsyncWrite + Unpin),
+    output: &mut (impl AsyncWrite + Unpin),
 ) -> io::Result<()> {
-    let output = format_completed_groups(groups);
-    print!("{output}");
-    log.write_all(output.as_bytes()).await?;
-    log.flush().await
+    let formatted = format_completed_groups(groups);
+    print!("{formatted}");
+    output.write_all(formatted.as_bytes()).await?;
+    output.flush().await
 }
 
-async fn write_group_to_log(
+async fn write_group_to_output(
     group: &SpotGroup,
-    log: &mut (impl AsyncWrite + Unpin),
+    output: &mut (impl AsyncWrite + Unpin),
 ) -> io::Result<()> {
-    log.write_all(format!("{group:#?}\n").as_bytes()).await?;
-    log.flush().await
+    output
+        .write_all(format_completed_groups(std::slice::from_ref(group)).as_bytes())
+        .await?;
+    output.flush().await
 }
 
 #[cfg(test)]

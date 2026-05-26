@@ -1,7 +1,5 @@
 use super::*;
-use crate::config::{
-    DEFAULT_GROUP_TIMEOUT_MS, DEFAULT_HOST, DEFAULT_LOG_PATH, FrequencyRange, normalize_callsign,
-};
+use crate::config::{DEFAULT_GROUP_TIMEOUT_MS, DEFAULT_HOST, FrequencyRange, normalize_callsign};
 use tokio::io::BufReader;
 
 #[tokio::test]
@@ -140,11 +138,11 @@ async fn starts_new_group_after_group_window() {
 async fn process_lines_with_timestamps(
     reader: impl AsyncBufRead + Unpin,
     config: Config,
-    log: &mut (impl AsyncWrite + Unpin),
+    output: &mut (impl AsyncWrite + Unpin),
     timestamps: &[u128],
 ) -> io::Result<()> {
     let mut timestamps = timestamps.iter().copied();
-    process_lines_with_clock(reader, &config, log, || {
+    process_lines_with_clock(reader, &config, output, || {
         timestamps.next().unwrap_or_default()
     })
     .await
@@ -155,7 +153,7 @@ fn test_config() -> Config {
         login_callsign: "N0CALL".to_string(),
         host: DEFAULT_HOST.to_string(),
         port: 7000,
-        log_path: DEFAULT_LOG_PATH.to_string(),
+        output_path: None,
         input_path: None,
         group_timeout_ms: DEFAULT_GROUP_TIMEOUT_MS,
         callsigns: Vec::new(),

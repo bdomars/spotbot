@@ -6,7 +6,7 @@ use tokio::net::TcpStream;
 
 pub(crate) async fn run_telnet(
     config: &Config,
-    log: &mut (impl AsyncWrite + Unpin),
+    output: &mut (impl AsyncWrite + Unpin),
 ) -> io::Result<()> {
     let address = format!("{}:{}", config.host, config.port);
     eprintln!("connecting to {address}...");
@@ -17,5 +17,5 @@ pub(crate) async fn run_telnet(
     stream.flush().await?;
 
     let reader = BufReader::new(stream);
-    process_live_lines(reader, config, log).await
+    process_live_lines(reader, config, output).await
 }
