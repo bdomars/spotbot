@@ -1,5 +1,8 @@
 use crate::grouping::{GroupEvent, SpotGroup};
-use crate::output::{format_spot_row, frequency_summary, wpm_summary};
+use crate::output::{
+    GROUP_DX_WIDTH, GROUP_FREQUENCY_WIDTH, GROUP_SPOTS_WIDTH, GROUP_WPM_WIDTH, format_spot_row,
+    frequency_summary, wpm_summary,
+};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
     execute,
@@ -247,14 +250,14 @@ impl FeedGroup {
 
         let mut lines = vec![Line::from(vec![
             Span::styled(
-                self.group.dx.clone(),
+                format!("{:<GROUP_DX_WIDTH$}", self.group.dx),
                 Style::default()
                     .fg(Color::Cyan)
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw(format!(
-                "  {} spots  {}  {}  ",
-                self.group.spots.len(),
+                "  {:>GROUP_SPOTS_WIDTH$}  {:<GROUP_FREQUENCY_WIDTH$}  {:<GROUP_WPM_WIDTH$}  ",
+                format!("{} spots", self.group.spots.len()),
                 frequency_summary(&self.group),
                 wpm_summary(&self.group)
             )),

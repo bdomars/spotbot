@@ -111,7 +111,9 @@ async fn groups_same_dx_within_group_window() {
     .unwrap();
 
     let output = String::from_utf8(output).unwrap();
-    assert!(output.contains("SAME  2 spots  14042.00-14042.10 kHz  20 WPM  complete"));
+    assert!(
+        output.contains("SAME          2 spots  14042.00-14042.10 kHz    20 WPM       complete")
+    );
     assert!(output.contains("1513Z A-#"));
     assert!(output.contains("1514Z B-#"));
 }
@@ -132,7 +134,7 @@ async fn starts_new_group_after_group_window() {
     .unwrap();
 
     let output = String::from_utf8(output).unwrap();
-    assert_eq!(output.matches("SAME  1 spots").count(), 2);
+    assert_eq!(output.matches("SAME          1 spots").count(), 2);
 }
 
 async fn process_lines_with_timestamps(

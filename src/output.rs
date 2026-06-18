@@ -1,6 +1,11 @@
 use crate::grouping::SpotGroup;
 use crate::spot::Spot;
 
+pub(crate) const GROUP_DX_WIDTH: usize = 12;
+pub(crate) const GROUP_SPOTS_WIDTH: usize = 8;
+pub(crate) const GROUP_FREQUENCY_WIDTH: usize = 23;
+pub(crate) const GROUP_WPM_WIDTH: usize = 11;
+
 pub(crate) fn format_completed_groups(groups: &[SpotGroup]) -> String {
     if groups.is_empty() {
         return "Waiting for matching spots...\n".to_string();
@@ -19,12 +24,12 @@ pub(crate) fn format_completed_groups(groups: &[SpotGroup]) -> String {
 
 pub(crate) fn format_group_header(group: &SpotGroup, status: &str) -> String {
     format!(
-        "{}  {} spots  {}  {}  {}",
+        "{:<GROUP_DX_WIDTH$}  {:>GROUP_SPOTS_WIDTH$}  {:<GROUP_FREQUENCY_WIDTH$}  {:<GROUP_WPM_WIDTH$}  {}",
         group.dx,
-        group.spots.len(),
+        format!("{} spots", group.spots.len()),
         frequency_summary(group),
         wpm_summary(group),
-        status
+        status,
     )
 }
 
@@ -137,5 +142,15 @@ mod tests {
         let group = group(vec![spot("FAST"), spot("19 CPM")]);
 
         assert_eq!(wpm_summary(&group), "unknown WPM");
+    }
+
+    #[test]
+    fn formats_group_header_with_aligned_columns() {
+        let group = group(vec![spot("19 WPM"), spot("28 WPM")]);
+
+        assert_eq!(
+            format_group_header(&group, "complete"),
+            "SAME          2 spots  14042.00 kHz             28 WPM       complete"
+        );
     }
 }
