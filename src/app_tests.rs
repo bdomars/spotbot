@@ -111,7 +111,7 @@ async fn groups_same_dx_within_group_window() {
     .unwrap();
 
     let output = String::from_utf8(output).unwrap();
-    assert!(output.contains("SAME  2 spots  14042.00-14042.10 kHz  complete"));
+    assert!(output.contains("SAME  2 spots  14042.00-14042.10 kHz  20 WPM  complete"));
     assert!(output.contains("1513Z A-#"));
     assert!(output.contains("1514Z B-#"));
 }

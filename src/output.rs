@@ -19,10 +19,11 @@ pub(crate) fn format_completed_groups(groups: &[SpotGroup]) -> String {
 
 pub(crate) fn format_group_header(group: &SpotGroup, status: &str) -> String {
     format!(
-        "{}  {} spots  {}  {}",
+        "{}  {} spots  {}  {}  {}",
         group.dx,
         group.spots.len(),
         frequency_summary(group),
+        wpm_summary(group),
         status
     )
 }
@@ -67,6 +68,25 @@ pub(crate) fn frequency_summary(group: &SpotGroup) -> String {
     }
 }
 
+pub(crate) fn wpm_summary(group: &SpotGroup) -> String {
+    group
+        .spots
+        .iter()
+        .filter_map(|spot| parse_wpm(&spot.speed))
+        .max()
+        .map(|wpm| format!("{wpm} WPM"))
+        .unwrap_or_else(|| "unknown WPM".to_string())
+}
+
+fn parse_wpm(speed: &str) -> Option<u16> {
+    let mut parts = speed.split_whitespace();
+    let wpm = parts.next()?.parse::<u16>().ok()?;
+    parts
+        .next()
+        .is_some_and(|unit| unit.eq_ignore_ascii_case("WPM"))
+        .then_some(wpm)
+}
+
 fn format_group_text_lines(group: &SpotGroup, status: &str) -> Vec<String> {
     let mut lines = vec![format_group_header(group, status)];
 
@@ -75,4 +95,47 @@ fn format_group_text_lines(group: &SpotGroup, status: &str) -> Vec<String> {
     }
 
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spot(speed: &str) -> Spot {
+        Spot {
+            received_at_ms: 0,
+            spotter: "A-#".to_string(),
+            frequency: "14042.00".to_string(),
+            dx: "SAME".to_string(),
+            mode: "CW".to_string(),
+            signal: "16 dB".to_string(),
+            speed: speed.to_string(),
+            comment: "CQ".to_string(),
+            reported_time: "1513Z".to_string(),
+        }
+    }
+
+    fn group(spots: Vec<Spot>) -> SpotGroup {
+        SpotGroup {
+            id: 1,
+            dx: "SAME".to_string(),
+            first_received_at_ms: 0,
+            last_received_at_ms: 0,
+            spots,
+        }
+    }
+
+    #[test]
+    fn summarizes_highest_reported_wpm() {
+        let group = group(vec![spot("19 WPM"), spot("28 WPM"), spot("21 WPM")]);
+
+        assert_eq!(wpm_summary(&group), "28 WPM");
+    }
+
+    #[test]
+    fn summarizes_unknown_wpm_when_speeds_do_not_parse() {
+        let group = group(vec![spot("FAST"), spot("19 CPM")]);
+
+        assert_eq!(wpm_summary(&group), "unknown WPM");
+    }
 }

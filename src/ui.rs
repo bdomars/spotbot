@@ -1,5 +1,5 @@
 use crate::grouping::{GroupEvent, SpotGroup};
-use crate::output::{format_spot_row, frequency_summary};
+use crate::output::{format_spot_row, frequency_summary, wpm_summary};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
     execute,
@@ -158,7 +158,9 @@ impl TerminalFeed {
             .filter(|feed_group| self.show_completed || !feed_group.expired)
         {
             feed_lines.extend(feed_group.render_lines(now_ms, self.timeout_ms, self.show_details));
-            feed_lines.push(Line::raw(""));
+            if self.show_details {
+                feed_lines.push(Line::raw(""));
+            }
         }
 
         let scroll_from_bottom = self.scroll_from_bottom;
@@ -251,9 +253,10 @@ impl FeedGroup {
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw(format!(
-                "  {} spots  {}  ",
+                "  {} spots  {}  {}  ",
                 self.group.spots.len(),
-                frequency_summary(&self.group)
+                frequency_summary(&self.group),
+                wpm_summary(&self.group)
             )),
             Span::styled(status, Style::default().fg(status_color)),
         ])];
