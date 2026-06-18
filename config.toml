@@ -6,8 +6,10 @@ login_callsign = "n0call"
 
 host = "telnet.reversebeacon.net"
 port = 7000
-log_path = "spots.log"
 group_timeout_secs = 30
+
+# Optional: append completed spot groups to a local output file.
+# output_path = "spots.log"
 
 # Optional: read spots from a local sample file instead of telnet.
 # input_path = "sample.telnet.log"
